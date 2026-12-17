@@ -1,0 +1,225 @@
+<title>Meal sign-up calendar</title>
+<meta name="description" content="A shared meal sign-up calendar for a friend who needs help with food from December 22 to January 15. Each day has one lunch slot and one dinner slot. Visitors pick an open slot, enter their name and how many people the meal is for (2 to 4), and the sign-up is saved for everyone to see. Looks like a meal train or food rota calendar.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* Layout: header + progress, then a Sun-Sat calendar grid (single column list on phones); each day holds a Lunch and a Dinner slot. */
+  :root {
+    --bg: #f1f5f4;
+    --surface: #ffffff;
+    --fg: #16302c;
+    --muted: #57706c;
+    --accent: #1b6b60;
+    --accent-fg: #ffffff;
+    --accent-soft: #d9eeea;
+    --line: #d3dfdc;
+    --danger: #a3341f;
+    --font-display: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1a19; --surface: #152624; --fg: #e5f0ee; --muted: #93aca8;
+      --accent: #5cc4b3; --accent-fg: #07201c; --accent-soft: #1c3b37; --line: #28423e; --danger: #ff9b86;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1a19; --surface: #152624; --fg: #e5f0ee; --muted: #93aca8;
+    --accent: #5cc4b3; --accent-fg: #07201c; --accent-soft: #1c3b37; --line: #28423e; --danger: #ff9b86;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 15px/1.5 var(--font-body);
+    padding-block: 28px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  h1 { font: 700 clamp(26px, 5vw, 38px)/1.1 var(--font-display); margin: 0 0 8px; text-wrap: balance; }
+  .lead { margin: 0; color: var(--muted); max-width: 60ch; }
+  .progress { margin: 22px 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .progress strong { font: 600 15px var(--font-display); font-variant-numeric: tabular-nums; }
+  .bar { flex: 1 1 200px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .notice { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--fg); }
+  .notice[hidden] { display: none; }
+  .grid { margin-top: 20px; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .dow { display: none; }
+  .blank { display: none; }
+  @media (min-width: 900px) {
+    .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .dow { display: block; font: 600 12px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 0 4px; }
+    .blank { display: block; }
+  }
+  .day { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .day h2 { margin: 0; font: 600 15px var(--font-display); display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .day h2 span { font-weight: 500; font-size: 12px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+  .slot { width: 100%; min-width: 0; text-align: left; font: inherit; color: inherit; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .slot .kind { font: 600 11px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .slot .who { overflow-wrap: anywhere; }
+  .slot.open { border: 1px dashed var(--line); background: transparent; cursor: default; }
+  button.slot.open { cursor: pointer; }
+  button.slot.open:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .slot.open .who { color: var(--accent); font-weight: 600; }
+  .slot.open.ro .who { color: var(--muted); font-weight: 400; }
+  .slot.taken { border: 1px solid transparent; background: var(--accent-soft); }
+  .slot.taken .who { font-weight: 600; }
+  .slot.taken .meta { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* sign-up sheet */
+  #sheet { position: fixed; inset: 0; background: rgba(8, 20, 18, .55); display: flex; align-items: flex-end; justify-content: center; z-index: 20; padding: 16px; }
+  #sheet[hidden] { display: none; }
+  .panel { background: var(--surface); width: min(440px, 100%); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px; max-height: 100%; overflow: auto; }
+  @media (min-width: 600px) { #sheet { align-items: center; } }
+  .panel h3 { margin: 0; font: 700 20px var(--font-display); }
+  .panel p { margin: 0; color: var(--muted); font-size: 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+  label small { font-weight: 400; color: var(--muted); }
+  input, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; }
+  .row { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  .btn { font: 600 15px var(--font-body); border-radius: 8px; padding: 10px 18px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .err { color: var(--danger); font-size: 14px; min-height: 1.2em; }
+  .final { font-size: 13px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+
+<div class="wrap">
+  <h1>Meals for our friend</h1>
+  <p class="lead">Dec 22 to Jan 15. Pick an open lunch or dinner, add your name and how many people the meal is for. Once you save, the sign-up is final and everyone can see it.</p>
+  <div class="progress"><strong id="count">Loading…</strong><div class="bar" aria-hidden="true"><i id="fill"></i></div></div>
+  <p class="notice" id="notice" hidden></p>
+  <div class="grid" id="grid" aria-label="Meal calendar"></div>
+</div>
+
+<div id="sheet" hidden>
+  <form class="panel" id="form" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" autocomplete="off">
+    <h3 id="sheetTitle">Sign up</h3>
+    <p id="sheetSub"></p>
+    <label for="f-name">Your name <input id="f-name" required maxlength="60"></label>
+    <label for="f-people">Number of people <small>How many people the meal should feed</small>
+      <select id="f-people"><option>2</option><option>3</option><option>4</option></select>
+    </label>
+    <label for="f-dish">What you're bringing <small>Optional</small> <input id="f-dish" maxlength="80"></label>
+    <div class="err" id="err" role="alert"></div>
+    <div class="final">After you save, this sign-up can't be edited or removed from this page.</div>
+    <div class="row">
+      <button type="button" class="btn" id="cancel">Cancel</button>
+      <button type="submit" class="btn primary" id="save">Save sign-up</button>
+    </div>
+  </form>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDNTh07JU_zFSSTb-0_xd7EIVny_w9qH_c",
+  authDomain: "meal-prep-calendar-priya-mp.firebaseapp.com",
+  projectId: "meal-prep-calendar-priya-mp",
+  storageBucket: "meal-prep-calendar-priya-mp.firebasestorage.app",
+  messagingSenderId: "70957667444",
+  appId: "1:70957667444:web:51c54b7badf818a0a52d21"
+};
+
+const db = getFirestore(initializeApp(firebaseConfig));
+const START = new Date(2026, 11, 22), DAYS = 25;
+const $ = (id) => document.getElementById(id);
+let meals = {}, loaded = false, current = null, busy = false;
+
+const pad = (n) => (n < 10 ? '0' : '') + n;
+const keyOf = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+const days = Array.from({ length: DAYS }, (_, i) => new Date(2026, 11, 22 + i));
+
+function setNotice(msg) { const n = $('notice'); if (msg) { n.textContent = msg; n.hidden = false; } else { n.hidden = true; } }
+
+function slotEl(d, kind) {
+  const rec = meals[keyOf(d) + '_' + kind], label = kind === 'lunch' ? 'Lunch' : 'Dinner';
+  let box;
+  if (rec && rec.name) {
+    box = el('div', 'slot taken');
+    box.append(el('span', 'kind', label), el('span', 'who', rec.name),
+      el('span', 'meta', rec.people + ' people' + (rec.dish ? ' · ' + rec.dish : '')));
+  } else {
+    box = el('button', 'slot open');
+    box.type = 'button';
+    box.append(el('span', 'kind', label), el('span', 'who', 'Open · Sign up'));
+    box.addEventListener('click', () => openSheet(d, kind));
+  }
+  return box;
+}
+
+function render() {
+  const g = $('grid'); g.textContent = '';
+  ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach((n) => g.appendChild(el('div', 'dow', n)));
+  for (let b = 0; b < START.getDay(); b++) g.appendChild(el('div', 'blank'));
+  let taken = 0;
+  days.forEach((d) => {
+    const card = el('section', 'day');
+    const h = el('h2', null, d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+    h.appendChild(el('span', null, d.toLocaleDateString('en-US', { weekday: 'short' })));
+    card.appendChild(h);
+    ['lunch', 'dinner'].forEach((k) => {
+      const r = meals[keyOf(d) + '_' + k]; if (r && r.name) taken++;
+      card.appendChild(slotEl(d, k));
+    });
+    g.appendChild(card);
+  });
+  $('count').textContent = loaded ? taken + ' of ' + DAYS * 2 + ' meals covered' : 'Loading…';
+  $('fill').style.width = (loaded ? taken / (DAYS * 2) * 100 : 0) + '%';
+}
+
+function openSheet(d, kind) {
+  current = { d, kind };
+  $('sheetTitle').textContent = (kind === 'lunch' ? 'Lunch' : 'Dinner') + ' on ' + d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  $('sheetSub').textContent = 'Fill in your details to claim this meal.';
+  $('f-name').value = ''; $('f-dish').value = ''; $('f-people').value = '2'; $('err').textContent = '';
+  $('save').disabled = false;
+  $('sheet').hidden = false;
+  $('f-name').focus();
+}
+function closeSheet() { $('sheet').hidden = true; current = null; }
+
+$('cancel').addEventListener('click', closeSheet);
+$('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (busy || !current) return;
+  const name = $('f-name').value.trim();
+  if (!name) { $('err').textContent = 'Please enter your name.'; return; }
+  busy = true; $('save').disabled = true; $('err').textContent = '';
+  const kind = current.kind, date = keyOf(current.d);
+  try {
+    // The database rules only allow creating a slot that is still empty, so two people can never book the same meal.
+    await setDoc(doc(db, 'meals', date + '_' + kind), {
+      name, people: Number($('f-people').value), dish: $('f-dish').value.trim(),
+      date, kind, savedAt: serverTimestamp()
+    });
+    closeSheet();
+  } catch (err) {
+    $('err').textContent = err && err.code === 'permission-denied'
+      ? 'Someone just signed up for this meal. Please pick another one.'
+      : 'Could not save. Check your connection and try again.';
+  } finally {
+    busy = false; $('save').disabled = false;
+  }
+});
+
+render();
+const timer = setTimeout(() => { if (!loaded) setNotice("Can't reach the sign-up list yet. What you see may be out of date."); }, 10000);
+onSnapshot(collection(db, 'meals'), (snap) => {
+  meals = {};
+  snap.forEach((d) => { meals[d.id] = d.data(); });
+  if (!snap.metadata.fromCache) { loaded = true; clearTimeout(timer); setNotice(''); }
+  render();
+}, () => setNotice("Can't load the sign-up list right now. Try reloading in a minute."));
+</script>
