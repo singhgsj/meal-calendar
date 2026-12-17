@@ -1,4 +1,4 @@
-<title>Meal sign-up calendar</title>
+<title>Meals for Priya and MP</title>
 <meta name="description" content="A shared meal sign-up calendar for a friend who needs help with food from December 22 to January 15. Each day has one lunch slot and one dinner slot. Visitors pick an open slot, enter their name and how many people the meal is for (2 to 4), and the sign-up is saved for everyone to see. Looks like a meal train or food rota calendar.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,6 +44,13 @@
   .progress strong { font: 600 15px var(--font-display); font-variant-numeric: tabular-nums; }
   .bar { flex: 1 1 200px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
   .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .guide { margin: 18px 0 0; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-wrap: wrap; gap: 6px 24px; }
+  .guide strong { font: 600 12px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); width: 100%; }
+  .guide span b { font-weight: 600; color: var(--accent); }
+  .thanks { margin: 28px 0 0; padding: 16px 18px; border-radius: 10px; background: var(--accent-soft); }
+  .thanks h2 { margin: 0 0 4px; font: 600 17px var(--font-display); }
+  .thanks p { margin: 0; color: var(--fg); max-width: 60ch; }
+  .contact { margin: 16px 0 0; color: var(--muted); font-size: 14px; }
   .notice { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--fg); }
   .notice[hidden] { display: none; }
   .grid { margin-top: 20px; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
@@ -90,11 +97,13 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
 
 <div class="wrap">
-  <h1>Meals for our friend</h1>
-  <p class="lead">Dec 22 to Jan 15. Pick an open lunch or dinner, add your name and how many people the meal is for. Once you save, the sign-up is final and everyone can see it.</p>
-  <div class="progress"><strong id="count">Loading…</strong><div class="bar" aria-hidden="true"><i id="fill"></i></div></div>
+  <h1>Meals for Priya and MP</h1>
+  <p class="lead">December 22nd to January 15th. Pick an open lunch or dinner. Add your name and how many people the meal is for.</p>
+  <div class="guide"><strong>Delivery times</strong><span>Lunch by <b>12 p.m.</b></span><span>Dinner by <b>7 p.m.</b></span></div>
   <p class="notice" id="notice" hidden></p>
   <div class="grid" id="grid" aria-label="Meal calendar"></div>
+  <div class="thanks"><h2>Thank you</h2><p>Thank you for providing a meal. Your kindness means a great deal to Priya and MP, and every meal helps.</p></div>
+  <p class="contact">Questions, or need the delivery address? Contact Prince.</p>
 </div>
 
 <div id="sheet" hidden>
@@ -160,26 +169,22 @@ function render() {
   const g = $('grid'); g.textContent = '';
   ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach((n) => g.appendChild(el('div', 'dow', n)));
   for (let b = 0; b < START.getDay(); b++) g.appendChild(el('div', 'blank'));
-  let taken = 0;
   days.forEach((d) => {
     const card = el('section', 'day');
     const h = el('h2', null, d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
     h.appendChild(el('span', null, d.toLocaleDateString('en-US', { weekday: 'short' })));
     card.appendChild(h);
     ['lunch', 'dinner'].forEach((k) => {
-      const r = meals[keyOf(d) + '_' + k]; if (r && r.name) taken++;
       card.appendChild(slotEl(d, k));
     });
     g.appendChild(card);
   });
-  $('count').textContent = loaded ? taken + ' of ' + DAYS * 2 + ' meals covered' : 'Loading…';
-  $('fill').style.width = (loaded ? taken / (DAYS * 2) * 100 : 0) + '%';
 }
 
 function openSheet(d, kind) {
   current = { d, kind };
   $('sheetTitle').textContent = (kind === 'lunch' ? 'Lunch' : 'Dinner') + ' on ' + d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  $('sheetSub').textContent = 'Fill in your details to claim this meal.';
+  $('sheetSub').textContent = 'Please deliver by ' + (kind === 'lunch' ? '12 p.m.' : '7 p.m.') + ' Fill in your details to claim this meal.';
   $('f-name').value = ''; $('f-dish').value = ''; $('f-people').value = '2'; $('err').textContent = '';
   $('save').disabled = false;
   $('sheet').hidden = false;
